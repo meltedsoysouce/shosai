@@ -1,7 +1,5 @@
 //! Shared CLI helpers: exit codes, error envelopes, Vault/path resolution, and config caching.
 
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::fs;
 

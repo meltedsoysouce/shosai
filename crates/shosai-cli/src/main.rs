@@ -5,6 +5,7 @@ mod cmd_write;
 mod common;
 
 use std::fmt::Write as _;
+use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 use camino::{Utf8Path, Utf8PathBuf};
@@ -251,11 +252,6 @@ struct ConfigExplainJson<'a> {
     resolved: &'a ResolvedConfig,
 }
 
-#[expect(
-    clippy::print_stdout,
-    clippy::print_stderr,
-    reason = "CLI entrypoint is the designated boundary for terminal output."
-)]
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
@@ -263,10 +259,10 @@ fn main() -> ExitCode {
     match run(cli) {
         Ok(output) => {
             if !output.stdout.is_empty() {
-                print!("{}", output.stdout);
+                write_stdout_graceful(output.stdout.as_bytes());
             }
             if !output.stderr.is_empty() {
-                eprint!("{}", output.stderr);
+                write_stderr_graceful(output.stderr.as_bytes());
             }
             ExitCode::from(output.exit_code)
         }
@@ -279,18 +275,30 @@ fn main() -> ExitCode {
                         superseded_by: err.superseded_by.as_deref(),
                     },
                 };
-                if let Ok(serialized) = serde_json::to_string_pretty(&envelope) {
-                    println!("{serialized}");
+                if let Ok(mut serialized) = serde_json::to_string_pretty(&envelope) {
+                    serialized.push('\n');
+                    write_stdout_graceful(serialized.as_bytes());
                 }
             } else {
-                eprintln!("error: {}", err.message);
+                let mut msg = format!("error: {}\n", err.message);
                 if let Some(superseded) = &err.superseded_by {
-                    eprintln!("superseded_by: {superseded}");
+                    let _ = writeln!(msg, "superseded_by: {superseded}");
                 }
+                write_stderr_graceful(msg.as_bytes());
             }
             ExitCode::from(err.exit_code)
         }
     }
+}
+
+fn write_stdout_graceful(bytes: &[u8]) {
+    let mut handle = io::stdout().lock();
+    let _ = handle.write_all(bytes);
+}
+
+fn write_stderr_graceful(bytes: &[u8]) {
+    let mut handle = io::stderr().lock();
+    let _ = handle.write_all(bytes);
 }
 
 fn run(cli: Cli) -> Result<CommandOutput, CliError> {
