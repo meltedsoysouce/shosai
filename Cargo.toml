@@ -21,6 +21,9 @@ clap = { version = "4.5", features = ["derive"] }
 globset = "0.4"
 indexmap = { version = "2.7", features = ["serde"] }
 jiff = { version = "1.1", features = ["serde"] }
+pulldown-cmark = { version = "0.13", default-features = false }
+saphyr = { version = "0.4", default-features = false }
+saphyr-parser = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tempfile = "3.15"

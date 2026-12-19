@@ -3,7 +3,9 @@
 //! No filesystem I/O, OS path types, or direct system clock access is permitted in this crate.
 
 pub mod config;
+pub mod frontmatter;
 pub mod init;
+pub mod markdown;
 pub mod path;
 pub mod time;
 

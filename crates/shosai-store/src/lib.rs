@@ -2,6 +2,7 @@
 
 pub mod atomic;
 pub mod error;
+pub mod scan;
 pub mod vault;
 
 /// Re-exported core crate version for workspace linkage verification.
