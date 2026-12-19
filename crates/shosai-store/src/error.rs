@@ -45,6 +45,15 @@ pub enum StoreError {
         path: Utf8PathBuf,
     },
 
+    /// Invalid search regex pattern.
+    #[error("invalid search pattern {pattern:?}: {reason}")]
+    InvalidSearchPattern {
+        /// Pattern string provided by the user.
+        pattern: String,
+        /// Underlying regex error detail.
+        reason: String,
+    },
+
     /// Domain path normalization error.
     #[error(transparent)]
     Path(#[from] PathError),

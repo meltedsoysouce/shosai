@@ -90,6 +90,7 @@ impl CliError {
             StoreError::NonUtf8Path { .. } => "non_utf8_path",
             StoreError::AlreadyExists { .. } => "already_exists",
             StoreError::ConcurrentModification { .. } => "concurrent_modification",
+            StoreError::InvalidSearchPattern { .. } => "invalid_search_pattern",
             StoreError::Path(_) => "invalid_path",
             StoreError::Config(_) => "config_error",
             StoreError::Io { .. } => "io_error",
