@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/shosai-core",
+  "crates/shosai-store",
+  "crates/shosai-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+shosai-core = { version = "0.1.0", path = "crates/shosai-core" }
+shosai-store = { version = "0.1.0", path = "crates/shosai-store" }
+serde_json = "1.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+exit = "deny"

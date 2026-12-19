@@ -1,0 +1,47 @@
+# Shosai (書斎) development task runner
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# レシピ一覧を表示
+default:
+    @just --list
+
+# ローカル一括検証ゲート（フォーマット・Clippy・cargo-deny・テスト）
+check: fmt-check lint deny test
+
+# コード整形を適用
+fmt:
+    cargo fmt --all
+
+# コード整形の差分検査
+fmt-check:
+    cargo fmt --all -- --check
+
+# Clippy 静的解析（警告をすべてエラー扱い）
+lint:
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# 依存クレートの脆弱性・ライセンス・禁止クレート検査
+deny:
+    cargo deny check
+
+# 全テスト実行（nextest + doctest）
+test *ARGS:
+    cargo nextest run --workspace {{ARGS}}
+    cargo test --workspace --doc
+
+# ワークスペース全体をデバッグビルド
+build:
+    cargo build --workspace
+
+# リリースバイナリ（target/release/shosai）をビルド
+build-release:
+    cargo build --release -p shosai-cli
+
+# shosai CLI を実行（例: just run -- --help）
+run *ARGS:
+    cargo run -p shosai-cli -- {{ARGS}}
+
+# ビルド成果物を削除
+clean:
+    cargo clean

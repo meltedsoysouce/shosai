@@ -1,0 +1,28 @@
+[graph]
+all-features = true
+
+[advisories]
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+  "MIT",
+  "Apache-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+  { crate = "serde_yaml", reason = "YAML 1.1 parser is deprecated; use saphyr (YAML 1.2) per spec §6.2." },
+  { crate = "serde_yaml_ng", reason = "YAML 1.1 fork is disallowed; use saphyr (YAML 1.2) per spec §6.2." },
+  { crate = "yaml-rust", reason = "Unmaintained YAML parser; use saphyr (YAML 1.2) per spec §6.2." },
+  { crate = "openssl-sys", reason = "Avoid native OpenSSL dependency for portable single-binary CLI." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

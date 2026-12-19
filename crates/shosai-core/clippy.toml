@@ -1,0 +1,24 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+disallowed-types = [
+  { path = "std::path::Path", reason = "OS paths belong in shosai-store; use vault-relative paths in shosai-core." },
+  { path = "std::path::PathBuf", reason = "OS paths belong in shosai-store; use vault-relative paths in shosai-core." },
+  { path = "std::fs::File", reason = "Filesystem I/O is restricted to shosai-store." },
+]
+
+disallowed-methods = [
+  { path = "std::time::SystemTime::now", reason = "Inject current time via shosai-cli (--now / system clock)." },
+  { path = "std::time::Instant::now", reason = "Keep shosai-core deterministic and clock-free." },
+  { path = "std::env::current_dir", reason = "Resolve cwd in shosai-cli only." },
+  { path = "std::env::var", reason = "Read environment variables in shosai-cli only." },
+  { path = "std::env::var_os", reason = "Read environment variables in shosai-cli only." },
+  { path = "std::fs::read", reason = "Filesystem I/O is restricted to shosai-store." },
+  { path = "std::fs::read_to_string", reason = "Filesystem I/O is restricted to shosai-store." },
+  { path = "std::fs::write", reason = "Filesystem I/O is restricted to shosai-store." },
+  { path = "std::fs::metadata", reason = "Filesystem I/O is restricted to shosai-store." },
+  { path = "std::fs::remove_file", reason = "Filesystem I/O is restricted to shosai-store." },
+  { path = "std::fs::rename", reason = "Filesystem I/O is restricted to shosai-store." },
+  { path = "std::fs::create_dir", reason = "Filesystem I/O is restricted to shosai-store." },
+  { path = "std::fs::create_dir_all", reason = "Filesystem I/O is restricted to shosai-store." },
+]
