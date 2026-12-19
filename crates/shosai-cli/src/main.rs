@@ -1,21 +1,30 @@
 //! CLI adapter layer for Shosai (`shosai`).
 
+mod cmd_explore;
+mod cmd_write;
+mod common;
+
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
 use shosai_core::config::ResolvedConfig;
 use shosai_core::path::VaultRelPath;
-use shosai_core::time::Now;
-use shosai_store::error::StoreError;
+use shosai_core::visibility::VisibilityOptions;
 use shosai_store::vault::{
     discover_vault_root, init_vault, load_config_for_dir, resolve_target_paths,
 };
 
-const EXIT_OK: u8 = 0;
-const EXIT_CONFIG_OR_IO: u8 = 2;
+use crate::cmd_explore::{ListArgs, ReadArgs, SearchArgs, run_list, run_read, run_search};
+use crate::cmd_write::{
+    FmtArgs, InspectFieldsArgs, LintArgs, NewArgs, RenewArgs, run_fmt, run_inspect_fields,
+    run_lint, run_new, run_renew,
+};
+use crate::common::{
+    AppContext, CliError, CommandOutput, absolutize, current_dir_utf8, resolve_now, serialize_json,
+};
 
 /// Shosai (書斎) — OKF-compatible Obsidian Vault CLI.
 #[derive(Debug, Parser)]
@@ -38,6 +47,31 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Debug, Clone, Copy, Args)]
+struct VisibilityFlags {
+    /// Include stale or unknown-freshness notes.
+    #[arg(long)]
+    include_stale: bool,
+
+    /// Include deprecated notes.
+    #[arg(long)]
+    include_deprecated: bool,
+
+    /// Include all notes regardless of visibility gates.
+    #[arg(long)]
+    all: bool,
+}
+
+impl From<VisibilityFlags> for VisibilityOptions {
+    fn from(flags: VisibilityFlags) -> Self {
+        Self {
+            include_stale: flags.include_stale,
+            include_deprecated: flags.include_deprecated,
+            all: flags.all,
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Initialize a Vault with `shosai.toml` (and root `index.md` / `log.md`).
@@ -50,11 +84,139 @@ enum Command {
         config_only: bool,
     },
 
+    /// Create a new note validated against its directory's cascaded schema.
+    New {
+        /// Vault-relative path (`.md` extension optional).
+        path: Utf8PathBuf,
+
+        /// Explicit note title (overrides H1 and filename).
+        #[arg(long)]
+        title: Option<String>,
+
+        /// Explicit note type (overrides config default).
+        #[arg(long = "type")]
+        note_type: Option<String>,
+
+        /// Frontmatter field assignment (`KEY=VALUE`); may be repeated.
+        #[arg(long = "field", value_name = "KEY=VALUE")]
+        fields: Vec<String>,
+
+        /// Read initial Markdown body from a file.
+        #[arg(long, value_name = "PATH")]
+        body_file: Option<Utf8PathBuf>,
+    },
+
+    /// Run 3-axis validation (OKF conformance, Vault schema, freshness).
+    Lint {
+        /// Target files or directories (defaults to entire vault).
+        paths: Vec<Utf8PathBuf>,
+
+        /// Apply deterministic safe fixes in place.
+        #[arg(long)]
+        fix: bool,
+
+        /// Exit with code 1 if any `SHS201` stale note is found.
+        #[arg(long)]
+        fail_on_stale: bool,
+    },
+
+    /// Normalize YAML frontmatter formatting without backfilling missing fields.
+    Fmt {
+        /// Target files or directories (defaults to entire vault).
+        paths: Vec<Utf8PathBuf>,
+
+        /// Check formatting without writing files (exits 1 if changes needed).
+        #[arg(long)]
+        check: bool,
+    },
+
+    /// Explicitly extend `stale_after` to `now + ttl` for one or more notes.
+    Renew {
+        /// Target note files or directories.
+        #[arg(required = true)]
+        paths: Vec<Utf8PathBuf>,
+
+        /// Override `[freshness].ttl` (e.g. `30d`, `12h`).
+        #[arg(long, value_name = "DURATION")]
+        ttl: Option<String>,
+    },
+
+    /// List current (visible) notes in lexicographical path order.
+    List {
+        /// Optional target directory (defaults to entire vault).
+        dir: Option<Utf8PathBuf>,
+
+        #[command(flatten)]
+        visibility: VisibilityFlags,
+    },
+
+    /// Read a note (or a single heading section) through the visibility gate.
+    Read {
+        /// Vault-relative note path (`.md` extension optional).
+        path: Utf8PathBuf,
+
+        /// Extract only the section starting at the matching ATX heading.
+        #[arg(long, value_name = "HEADING")]
+        section: Option<String>,
+
+        #[command(flatten)]
+        visibility: VisibilityFlags,
+    },
+
+    /// Full-text search across visible notes with silent-blindspot skipped summaries.
+    Search {
+        /// Regular expression (or literal with `-F`) search pattern.
+        pattern: String,
+
+        /// Optional target directory (defaults to entire vault).
+        dir: Option<Utf8PathBuf>,
+
+        /// Case-insensitive matching.
+        #[arg(short = 'i', long = "ignore-case")]
+        ignore_case: bool,
+
+        /// Interpret pattern as a fixed literal string.
+        #[arg(short = 'F', long = "fixed-strings")]
+        fixed_strings: bool,
+
+        /// Number of context lines before and after each match.
+        #[arg(
+            short = 'C',
+            long = "context",
+            default_value_t = 0,
+            value_name = "LINES"
+        )]
+        context: usize,
+
+        #[command(flatten)]
+        visibility: VisibilityFlags,
+    },
+
+    /// Inspect vault metadata across all regular notes.
+    Inspect {
+        /// Inspection subcommand.
+        #[command(subcommand)]
+        command: InspectCommand,
+    },
+
     /// Inspect effective cascaded configuration.
     Config {
         /// Configuration subcommand.
         #[command(subcommand)]
         command: ConfigCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum InspectCommand {
+    /// Summarize all top-level frontmatter fields, types, and definition status.
+    Fields {
+        /// Optional target directory (defaults to entire vault).
+        dir: Option<Utf8PathBuf>,
+
+        /// Include per-occurrence file paths and line numbers.
+        #[arg(long)]
+        verbose: bool,
     },
 }
 
@@ -67,42 +229,6 @@ enum ConfigCommand {
     },
 }
 
-#[derive(Debug)]
-struct CliError {
-    exit_code: u8,
-    code: &'static str,
-    message: String,
-}
-
-impl CliError {
-    fn usage(message: impl Into<String>) -> Self {
-        Self {
-            exit_code: EXIT_CONFIG_OR_IO,
-            code: "invalid_argument",
-            message: message.into(),
-        }
-    }
-
-    fn from_store(err: &StoreError) -> Self {
-        let code = match err {
-            StoreError::VaultRootNotFound { .. } => "vault_root_not_found",
-            StoreError::OutsideVault { .. } => "outside_vault",
-            StoreError::NonUtf8Path { .. } => "non_utf8_path",
-            StoreError::AlreadyExists { .. } => "already_exists",
-            StoreError::ConcurrentModification { .. } => "concurrent_modification",
-            StoreError::InvalidSearchPattern { .. } => "invalid_search_pattern",
-            StoreError::Path(_) => "invalid_path",
-            StoreError::Config(_) => "config_error",
-            StoreError::Io { .. } => "io_error",
-        };
-        Self {
-            exit_code: EXIT_CONFIG_OR_IO,
-            code,
-            message: err.to_string(),
-        }
-    }
-}
-
 #[derive(Debug, Serialize)]
 struct JsonErrorEnvelope<'a> {
     error: JsonErrorBody<'a>,
@@ -112,6 +238,8 @@ struct JsonErrorEnvelope<'a> {
 struct JsonErrorBody<'a> {
     code: &'a str,
     message: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    superseded_by: Option<&'a str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -134,10 +262,13 @@ fn main() -> ExitCode {
 
     match run(cli) {
         Ok(output) => {
-            if !output.is_empty() {
-                print!("{output}");
+            if !output.stdout.is_empty() {
+                print!("{}", output.stdout);
             }
-            ExitCode::from(EXIT_OK)
+            if !output.stderr.is_empty() {
+                eprint!("{}", output.stderr);
+            }
+            ExitCode::from(output.exit_code)
         }
         Err(err) => {
             if json {
@@ -145,6 +276,7 @@ fn main() -> ExitCode {
                     error: JsonErrorBody {
                         code: err.code,
                         message: &err.message,
+                        superseded_by: err.superseded_by.as_deref(),
                     },
                 };
                 if let Ok(serialized) = serde_json::to_string_pretty(&envelope) {
@@ -152,36 +284,124 @@ fn main() -> ExitCode {
                 }
             } else {
                 eprintln!("error: {}", err.message);
+                if let Some(superseded) = &err.superseded_by {
+                    eprintln!("superseded_by: {superseded}");
+                }
             }
             ExitCode::from(err.exit_code)
         }
     }
 }
 
-fn run(cli: Cli) -> Result<String, CliError> {
-    let now = resolve_now(cli.now.as_deref())?;
-    let cwd = current_dir_utf8()?;
+fn run(cli: Cli) -> Result<CommandOutput, CliError> {
+    let ctx = AppContext {
+        cwd: current_dir_utf8()?,
+        vault: cli.vault,
+        now: resolve_now(cli.now.as_deref())?,
+        json: cli.json,
+    };
 
     match cli.command {
-        Command::Init { dir, config_only } => {
-            let target = match dir.or(cli.vault) {
-                Some(path) => absolutize(&cwd, &path),
-                None => cwd,
-            };
-            let report =
-                init_vault(&target, config_only, now).map_err(|err| CliError::from_store(&err))?;
-            if cli.json {
-                serialize_json(&report)
-            } else {
-                Ok(format_init_human(&report))
-            }
-        }
-        Command::Config { command } => match command {
-            ConfigCommand::Explain { target_path } => {
-                run_config_explain(&cwd, cli.vault.as_deref(), target_path.as_deref(), cli.json)
-            }
-        },
+        Command::Init { dir, config_only } => run_init(&ctx, dir, config_only),
+        Command::New {
+            path,
+            title,
+            note_type,
+            fields,
+            body_file,
+        } => run_new(
+            &ctx,
+            &NewArgs {
+                path,
+                title,
+                note_type,
+                fields,
+                body_file,
+            },
+        ),
+        Command::Lint {
+            paths,
+            fix,
+            fail_on_stale,
+        } => run_lint(
+            &ctx,
+            &LintArgs {
+                paths,
+                fix,
+                fail_on_stale,
+            },
+        ),
+        Command::Fmt { paths, check } => run_fmt(&ctx, &FmtArgs { paths, check }),
+        Command::Renew { paths, ttl } => run_renew(&ctx, &RenewArgs { paths, ttl }),
+        Command::List { dir, visibility } => run_list(
+            &ctx,
+            &ListArgs {
+                dir,
+                visibility: visibility.into(),
+            },
+        ),
+        Command::Read {
+            path,
+            section,
+            visibility,
+        } => run_read(
+            &ctx,
+            &ReadArgs {
+                path,
+                section,
+                visibility: visibility.into(),
+            },
+        ),
+        Command::Search {
+            pattern,
+            dir,
+            ignore_case,
+            fixed_strings,
+            context,
+            visibility,
+        } => run_search(
+            &ctx,
+            &SearchArgs {
+                pattern,
+                dir,
+                ignore_case,
+                fixed_strings,
+                context,
+                visibility: visibility.into(),
+            },
+        ),
+        Command::Inspect {
+            command: InspectCommand::Fields { dir, verbose },
+        } => run_inspect_fields(&ctx, &InspectFieldsArgs { dir, verbose }),
+        Command::Config {
+            command: ConfigCommand::Explain { target_path },
+        } => run_config_explain(
+            &ctx.cwd,
+            ctx.vault.as_deref(),
+            target_path.as_deref(),
+            ctx.json,
+        )
+        .map(CommandOutput::ok),
     }
+}
+
+fn run_init(
+    ctx: &AppContext,
+    dir: Option<Utf8PathBuf>,
+    config_only: bool,
+) -> Result<CommandOutput, CliError> {
+    let target = match dir.or_else(|| ctx.vault.clone()) {
+        Some(path) => absolutize(&ctx.cwd, &path),
+        None => ctx.cwd.clone(),
+    };
+    let report =
+        init_vault(&target, config_only, ctx.now).map_err(|err| CliError::from_store(&err))?;
+    let out = if ctx.json {
+        serialize_json(&report)?
+    } else {
+        format_init_human(&report)
+    };
+    Ok(CommandOutput::ok(out))
 }
 
 fn run_config_explain(
@@ -235,40 +455,6 @@ fn run_config_explain(
             &resolved,
         ))
     }
-}
-
-fn resolve_now(now_arg: Option<&str>) -> Result<Now, CliError> {
-    match now_arg {
-        Some(raw) => Now::parse_rfc3339(raw)
-            .map_err(|err| CliError::usage(format!("invalid --now value: {err}"))),
-        None => Ok(Now::from_timestamp(jiff::Timestamp::now())),
-    }
-}
-
-fn current_dir_utf8() -> Result<Utf8PathBuf, CliError> {
-    let cwd = std::env::current_dir()
-        .map_err(|err| CliError::usage(format!("failed to read current directory: {err}")))?;
-    Utf8PathBuf::from_path_buf(cwd).map_err(|non_utf8| {
-        CliError::usage(format!(
-            "current directory is not valid UTF-8: {}",
-            non_utf8.to_string_lossy()
-        ))
-    })
-}
-
-fn absolutize(cwd: &Utf8Path, path: &Utf8Path) -> Utf8PathBuf {
-    if path.is_absolute() {
-        path.to_owned()
-    } else {
-        cwd.join(path)
-    }
-}
-
-fn serialize_json<T: Serialize>(value: &T) -> Result<String, CliError> {
-    let mut text = serde_json::to_string_pretty(value)
-        .map_err(|err| CliError::usage(format!("failed to serialize JSON output: {err}")))?;
-    text.push('\n');
-    Ok(text)
 }
 
 fn format_init_human(report: &shosai_store::vault::InitReport) -> String {
