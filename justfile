@@ -38,9 +38,10 @@ build:
 build-release:
     cargo build --release -p shosai-cli
 
-# shosai CLI を実行（例: just run -- --help）
+# shosai CLI を実行（例: just run --help）
+[positional-arguments]
 run *ARGS:
-    cargo run -p shosai-cli -- {{ARGS}}
+    cargo run -p shosai-cli -- "$@"
 
 # ビルド成果物を削除
 clean:

@@ -3,5 +3,7 @@ allow-expect-in-tests = true
 
 disallowed-methods = [
   { path = "std::time::SystemTime::now", reason = "Inject current time via shosai-cli (--now / system clock)." },
+  { path = "jiff::Timestamp::now", reason = "Inject current time via shosai-cli (--now / system clock).", allow-invalid = true },
+  { path = "jiff::Zoned::now", reason = "Inject current time via shosai-cli (--now / system clock).", allow-invalid = true },
   { path = "std::env::current_dir", reason = "Resolve cwd in shosai-cli only." },
 ]

@@ -2,6 +2,11 @@
 //!
 //! No filesystem I/O, OS path types, or direct system clock access is permitted in this crate.
 
+pub mod config;
+pub mod init;
+pub mod path;
+pub mod time;
+
 /// Crate version string.
 #[must_use]
 pub const fn version() -> &'static str {

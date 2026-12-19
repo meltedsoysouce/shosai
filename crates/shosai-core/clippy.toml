@@ -10,6 +10,8 @@ disallowed-types = [
 disallowed-methods = [
   { path = "std::time::SystemTime::now", reason = "Inject current time via shosai-cli (--now / system clock)." },
   { path = "std::time::Instant::now", reason = "Keep shosai-core deterministic and clock-free." },
+  { path = "jiff::Timestamp::now", reason = "Inject current time via shosai-cli (--now / system clock).", allow-invalid = true },
+  { path = "jiff::Zoned::now", reason = "Inject current time via shosai-cli (--now / system clock).", allow-invalid = true },
   { path = "std::env::current_dir", reason = "Resolve cwd in shosai-cli only." },
   { path = "std::env::var", reason = "Read environment variables in shosai-cli only." },
   { path = "std::env::var_os", reason = "Read environment variables in shosai-cli only." },
