@@ -38,6 +38,13 @@ pub enum StoreError {
         path: Utf8PathBuf,
     },
 
+    /// Target file was modified externally between read and write (TOCTOU conflict).
+    #[error("file was modified concurrently since it was read: {path}")]
+    ConcurrentModification {
+        /// File path whose on-disk contents changed before writing.
+        path: Utf8PathBuf,
+    },
+
     /// Domain path normalization error.
     #[error(transparent)]
     Path(#[from] PathError),
