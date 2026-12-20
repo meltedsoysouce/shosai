@@ -38,6 +38,10 @@ build:
 build-release:
     cargo build --release -p shosai-cli
 
+# 静的リンクのリリースポータブルバイナリ（musl）をビルド
+build-static target="x86_64-unknown-linux-musl":
+    cargo build --release --target {{target}} -p shosai-cli
+
 # shosai CLI を実行（例: just run --help）
 [positional-arguments]
 run *ARGS:

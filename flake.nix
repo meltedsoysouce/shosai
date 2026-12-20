@@ -39,10 +39,14 @@
       devShells = forAllSystems (
         { pkgs, system }:
         let
-          rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           isLinux = pkgs.stdenv.hostPlatform.isLinux;
           isX86_64Linux = system == "x86_64-linux";
           isAarch64Linux = system == "aarch64-linux";
+          rustToolchain = (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override {
+            targets =
+              pkgs.lib.optionals isX86_64Linux [ "x86_64-unknown-linux-musl" ]
+              ++ pkgs.lib.optionals isAarch64Linux [ "aarch64-unknown-linux-musl" ];
+          };
         in
         {
           default = pkgs.mkShell (
