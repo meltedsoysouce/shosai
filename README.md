@@ -23,6 +23,16 @@
 
 ## インストール / ビルド
 
+### `cargo-binstall` でインストール
+
+GitHub Releases のビルド済みバイナリを `cargo-binstall` 経由で直接インストールできます（crates.io 未公開のため `--git` を指定します）。
+
+```bash
+cargo binstall --git https://github.com/meltedsoysouce/shosai shosai-cli
+```
+
+※ プライベートリポジトリとして運用している場合は `GITHUB_TOKEN` を設定して実行してください。
+
 ### リリースバイナリ（GitHub Releases）
 
 GitHub Actions により、以下のターゲット向けアーカイブと `SHA256SUMS` がリリース時に生成されます。

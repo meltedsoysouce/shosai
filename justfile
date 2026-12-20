@@ -42,6 +42,10 @@ build-release:
 build-static target="x86_64-unknown-linux-musl":
     cargo build --release --target {{target}} -p shosai-cli
 
+# cargo-binstall のマニフェスト解決を dry-run 検証
+binstall-check:
+    cargo binstall --manifest-path crates/shosai-cli/Cargo.toml --strategies crate-meta-data --dry-run --no-confirm shosai-cli
+
 # shosai CLI を実行（例: just run --help）
 [positional-arguments]
 run *ARGS:

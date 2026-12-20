@@ -54,6 +54,7 @@
               packages = [
                 rustToolchain
                 pkgs.just
+                pkgs.cargo-binstall
                 pkgs.cargo-deny
                 pkgs.cargo-nextest
                 pkgs.jq
